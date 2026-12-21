@@ -83,12 +83,26 @@ _注：如果你使用代理进行连接，会根据你的代理地区分流_
 
 假设id为`3597`，请求 `http://api.pypy.dance/video?id=3597`这个链接会使用302重定向到 `https://www.youtube.com/watch?v=EGFV9EI3T6k`，这是一个引用的youtube视频源。在拿到youtube源后，yt-dlp会尝试解析这个视频，包括下载页面，获取PO Token，完成js挑战等，最后获取到一个可播放的googlevideo视频，**你可能必须使用网络代理才能完成这个操作，同时随着youtube反爬措施的升级，异常的操作、机房IP代理等因素可能会被判定为机器人从而失败，而且完成这个解析通常要耗费更长时间**
 
+#### pypydance各CDN在国内的访问质量 (tcping 2026/12/21)
+
+1. cdn.pypy.dance
+![cdn.pypy.dance](imgs/tcping-cdn-cf.png)
+
+2. 806bb815.cdn.pypy.dance
+![806bb815.cdn.pypy.dance](imgs/tcping-cdn-kt.png)
+
+3. 703d8929.cdn.pypy.dance
+![703d8929.cdn.pypy.dance](imgs/tcping-cdn-sk.png)
+
+4. dance.judy.moe
+![dance.judy.moe](imgs/tcping-cdn-jd.png)
+
+
 ### 3.其他信息
 
 - **封面**：pypydance通过api获取视频封面 例如 `https://api.pypy.dance/thumb?id=2048`
 - **速率限制**：cdn.pypy.dance存在速率限制，每分钟60次，超过会被临时禁制访问，这个速率配置似乎是使用了cloudflare的速率限制，其他的cdn没有配置速率限制
 - **CDN协议**：pypydance的所有cdn仅支持http协议，api支持https协议
-- **不同CDN的质量**：pypydance位于首尔的cdn服务器 806bb815.cdn.pypy.dance 和 703d8929.cdn.pypy.dance 在国内的访问质量其实蛮不错的，在晚高峰期间也可以保持相对稳定的带宽（这一点以后会细说），dance.judy.moe的质量也够用，不过延迟略高。
 
 ## 第二章、问题出在哪里？
 
