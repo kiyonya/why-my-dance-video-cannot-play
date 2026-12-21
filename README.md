@@ -1,12 +1,12 @@
 # 为什么我的舞蹈视频总是卡住，我该怎么办？
 
-## 绪
+## 绪言
 
 我是一个偶尔会去pypydance跳舞的人，我曾不止一次听到或者遇到朋友无法加载pypydance的舞蹈视频，或者视频在中途卡顿。还有一些玩家进入世界后是一个黑色的房间，提示你需要打开“允许访问不信任的网址”，即使你已经打开了但是还是无法进入世界。如果你是一名来自中国大陆的玩家，这样的情况格外显著，也非常影响你的舞蹈体验。
 
 首先我要说明的是，这不是你的问题，也不是pypydance的问题，这个问题是多重因素导致的。在我刚开始尝试在这个世界跳舞的时候，这样的问题每时每刻都在发生。我花费了数月的时间去研究问题的原因，寻找更稳定的解决方案，虽然我并不是这方面的专家，我也不能保证我的结论和方法是正确的，但是我认为我应该把这些分享出来，如果其中某种方法能够帮你改善这种情况，哪怕只有一点点也是值得的。
 
-**希望这篇文章能够帮你排除一些跳舞路上的阻碍，祝你玩得开心！**
+**我很高兴看到了一些同样热爱舞蹈的玩家愿意将自己制作的工具开源来帮助其他人，也希望这篇文章能够帮你排除一些跳舞路上的阻碍，祝你玩得开心！**
 
 ## 第一章、Pypydance是如何加载视频的
 
@@ -154,13 +154,62 @@ VRChat内置的UnityPlayer和AVPro是默认使用系统代理的，一般 香港
 ```text
 221.150.69.181 cdn.pypy.dance
 ```
-这样vrchat访问`http://cdn.pypy.dance/...mp4`时，实际握手的是`221.150.69.181:80`，即访问`http://806bb815.cdn.pypy.dance/...mp4`,实现偷梁换柱。
+这样vrchat访问`http://cdn.pypy.dance/...mp4`时，实际握手的是`221.150.69.181:80`，即访问`http://806bb815.cdn.pypy.dance/...mp4`，实现偷梁换柱。
 
-**使用本地代理转发**
-（编写中）
+**优点：简单易操作。 缺点：hosts是全局的，使用浏览器等访问cdn.pypy.dance时实际上访问的也是其他cdn（不过这确实也没什么对吧）**
 
-**借助Better-VRChat-Ytdlp配置路由规则**
-（编写中）
+#### 使用mitmproxy拦截并转发
+
+mitmproxy是一个本地抓包和网络分析工具，支持Python脚本，可以捕获VRChat的流量然后修改，从而实现更可控的换源。
+
+> [!IMPORTANT]
+> 这种方法需要你掌握一些网络知识和编程能力，你需要为mitmproxy安装证书来支持https，这种方案也不可避免会让整个系统的网络请求速度受影响，所以除非你要制作自动化程序，不建议这种方案。
+
+```py
+from urllib.parse import urlsplit, urlunsplit
+from mitmproxy import ctx, http
+
+MIRROR_CDN_PYPY = "http://806bb815.cdn.pypy.dance"
+
+def configure(updated) -> None:
+    if ctx.options.connection_strategy != "lazy":
+        ctx.options.connection_strategy = "lazy"
+
+def request(flow: http.HTTPFlow) -> None:
+    host = flow.request.pretty_host
+    if host == "cdn.pypy.dance":
+        handle_pypydance_cdn(flow)
+
+def redirect(flow: http.HTTPFlow, url: str) -> None:
+    flow.response = http.Response.make(302, b"", {"Location": url})
+
+def handle_pypydance_cdn(flow: http.HTTPFlow) -> None:
+    r = flow.request
+    src = r.url
+    dst = mirror_url(src, MIRROR_CDN_PYPY)
+    redirect(flow, dst)
+```
+*以上代码仅供参考，你需要安装mitmproxy库，使用*
+```bash
+pip install mitmproxy
+```
+
+#### 借助Better-VRChat-Ytdlp配置视频规则
+
+VRChat使用其自带的yt-dlp.exe处理视频，如果对这个yt-dlp进行修改，就可以实现换源，这种方案是仅VRChat有效，不会影响到设备上的其他程序，是一种精细化的处理方案，查看: [Better-VRChat-Ytdlp](https://github.com/kiyonya/better-vrchat-ytdlp)
+
+配置 `ytdlp-config.yaml` :
+```yaml
+rules:
+    direct:
+        - '*://cdn.pypy.dance/*'
+        - '*://806bb815.cdn.pypy.dance/*'
+    # ...
+    override:
+        '*://cdn.pypy.dance/*': http://806bb815.cdn.pypy.dance${path}${query}
+    # ...
+```
+
 
 ### （三）进行Cloudflare IP优选 + Hosts
 
@@ -219,5 +268,99 @@ VRChat-DanceAssistant内置了Cloudflare 优选IP测试，同时支持队列预�
 
 ### （五）EO/ESA边缘加速 + 本地代理转发
 
-**这种方式需要你有一定的建站经验，可能还需要你拥有可以被解析的域名**
-（编写中）
+> [!IMPORTANT]
+> 这种方式需要你有一定的建站经验，可能还需要你拥有可以被解析的域名
+
+这种方案是利用腾讯云EdgeOne加速Cloudflare CDN，腾讯云EdgeOne提供免费计划，通过EdgeOne对pypydance的服务进行加速，如果你的域名已经备案，可以使用国内的边缘节点大幅提升加速效果。
+
+[EdgeOne 免费计划](https://edgeone.ai/zh/get-free-plan)
+
+1. 在EdgeOne绑定你的域名，使用CNAME接入EdgeOne，在你的域名DNS添加EO的TXT解析记录，等待EO验证。
+
+2. 添加一条域名
+![EO 配置](imgs/EO.png)
+
+- Domain name 填写希望解析的名称 例如 `pypydance-cdn.example.com`
+- Origin settings 填写源站 即 `cdn.pypy.dance`
+- Origin protocol 填写HTTP (cdn.pypy.dance仅支持http)
+- Origin HOST header 选择自定义，填写 `cdn.pypy.dance` （填写源站的主机名）
+
+3. 添加CNAME解析
+通过你的域名DNS提供商添加 `pypydance-cdn.example.com` 的 CNAME记录到 EO 提供的值，例如 `pypydance-cdn.example.com.dnse3.com`，等待解析生效。
+
+4. （可选）为`pypydance-cdn.example.com`配置TLS证书
+
+5. 使用 mitmproxy 镜像，代码参考 [使用mitmproxy拦截并转发](#使用mitmproxy拦截并转发)。
+
+*你可以按照同样原理加速`api.pypy.dance`或者其他舞蹈房*
+
+### （六）本地化存储
+将pypydance的视频存储在本地磁盘，运行一个本地服务器，视频从本地磁盘读取，这是目前最稳定的解决方案，同时也是成本最高的。
+
+#### 关于VRChat公开房间域名白名单阻止加载本地视频的解决方法
+当位于公开房间/群组公开房间时，VRChat为了确保安全，仅加载VRChat内置的和地图作者要求的域名，来自其他域名的视频并不会被加载，也就是域名白名单。
+
+VRChat会通过 `--exp-allow` 和 `--wild-allow` 参数将地图白名单和官方白名单传递给yt-dlp，目前已知的官方白名单如下：
+
+```text
+.facebook.com
+.nicovideo.jp
+.twitch.tv
+.vimeo.com
+.youku.com
+.youtube.com
+.v-market.work
+.vrcdn.live
+.vrcdn.video
+.furality.online
+.xr-marketplace.com
+.uroom.online
+.vket.chat
+.poly.jp
+.vazar.jp
+.catsudon.net
+.fbcdn.net
+.sndcdn.com
+.ttvnw.net
+.twitchcdn.net
+.jtvnw.net
+.googlevideo.com
+.mixcloud.com
+.midcircuitcdn.com
+.hyperbeam.com
+.hyperbeam.dev
+.vrcdn.cloud
+.topaz.chat
+.virtualokinawa-on-demand.contents.work
+.yizmarkia.com
+.sa-vrc-media.com
+.gugenka-media.com
+.nci-system.com
+.v-inc.jp
+.gugenka-media.jp
+.github.io
+.vazarapi.com
+.disbridge.com
+```
+
+但是如果你使用本地化存储，你的服务器大概是 `http://localhost:...` 或者 `http://127.0.0.1:...`，显然 `localhost` `127.0.0.1` 不在白名单上，本地方式会失效。
+
+但是 **VRChat的检查是顾头不顾腚的**，他只会检查域名的主机名是否匹配，对于协议端口则不会检查，我们只需要用一个处于官方白名单的根域名，起一个大概率不会冲突的名字，在本地hosts将这个域名指向127.0.0.1即可
+
+`.topaz.chat` 位于白名单 那么 `this-is-a-fake-domain.topaz.chat` VRChat也会判定为在白名单， `this-is-a-fake-domain.topaz.chat:11451` 也会判定在白名单 
+
+假设你的本地服务器运行在 `http://127.0.0.1:40960`
+在 hosts 里追加
+``` text
+127.0.0.1 this-is-a-fake-domain.topaz.chat
+```
+之后使用 Better-VRChat-Ytdlp 配置覆写规则
+```yaml
+rules:
+    override:
+        http://127.0.0.1:40960/*: http://this-is-a-fake-domain.topaz.chat:${port}${path}${query}
+```
+VRChat拿到的链接 `http://this-is-a-fake-domain.topaz.chat:40960/file/dxtDrwlWY20.mp4`，检查主机名符合 `.topaz.chat` 判定通过，之后交给视频播放器，视频播放器使用本地hosts解析后就变成了 `http://127.0.0.1:40960/file/dxtDrwlWY20.mp4`，从而绕过VRChat的公开房白名单，加载了本地的文件。
+
+## LICENSE
+本文档基于 MIT 协议开源
